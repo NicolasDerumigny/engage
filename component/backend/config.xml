@@ -148,6 +148,18 @@
         />
 
         <field
+                name="guests_forbid_links"
+                type="radio"
+                layout="joomla.form.field.radio.switcher"
+                label="COM_ENGAGE_CONFIG_GUESTS_FORBID_LINKS_LABEL"
+                description="COM_ENGAGE_CONFIG_GUESTS_FORBID_LINKS_DESC"
+                default="0"
+        >
+            <option value="0">JNO</option>
+            <option value="1">JYES</option>
+        </field>
+
+        <field
                 name="header_overridable"
                 type="note"
                 label="COM_ENGAGE_CONFIG_HEADER_OVERRIDABLE_HEADER"

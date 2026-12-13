@@ -213,6 +213,12 @@ class CommentModel extends AdminCommentModel
 			} else {
 				$form->removeField('email');
 			}
+
+			// Warn the guest up front that their comment may not contain links
+			if ($cParams->get('guests_forbid_links', 0))
+			{
+				$form->setFieldAttribute('body', 'description', Text::_('COM_ENGAGE_COMMENTS_FORM_BODY_DESC_NO_LINKS'));
+			}
 		}
 
 		// Only guests see the Accept ToS field and only if configured

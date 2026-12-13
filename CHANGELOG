@@ -17,6 +17,8 @@ Akeeba Engage 3.6.0-fork
 + Links in response to comment email carry the comment anchor / reference
 # Comment actions JS handlers are correct when clicking of icons
 + Minor back-end CSS fix
++ Add option to forbid links in guest comments. Such comments are refused with an error message instead of being stored.
++ Tell guests that links are forbidden in the comment form when the corresponding option is enabled
 
 Akeeba Engage 3.5.0
 ================================================================================

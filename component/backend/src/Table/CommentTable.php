@@ -242,6 +242,15 @@ class CommentTable extends AbstractTable
 			throw new RuntimeException(Text::sprintf('COM_ENGAGE_COMMENTS_ERR_COMMENT_MAXLENGTH', $maxLength));
 		}
 
+		// Check whether it is a guest post and has the right to post links
+		$isNew   = empty($this->getId());
+		$isGuest = empty($this->created_by);
+
+		if ($isNew && $isGuest && $cparams->get('guests_forbid_links', 0) && self::bodyHasLink($this->body))
+		{
+			throw new RuntimeException(Text::_('COM_ENGAGE_COMMENTS_ERR_COMMENT_LINKS_FORBIDDEN'));
+		}
+
 		// Unset the modified data if identical to created data
 		if (($this->created == $this->modified) && ($this->created_by == $this->modified_by))
 		{
@@ -271,6 +280,32 @@ class CommentTable extends AbstractTable
 				throw new RuntimeException(Text::_('COM_ENGAGE_COMMENTS_ERR_INVALID_PARENT_ASSET'));
 			}
 		}
+	}
+
+	/**
+	 * Does the comment body contain a link, i.e. an anchor tag with an href attribute?
+	 *
+	 * HTML comments and CDATA sections are removed before the check so that commented–out markup does not reject an
+	 * otherwise valid comment. A bare URL which was not turned into an anchor tag is not a link, therefore it is not
+	 * considered by this check.
+	 *
+	 * @param   string|null  $body  The comment body to inspect
+	 *
+	 * @return  bool
+	 *
+	 * @since 3.6.0-fork
+	 */
+	private static function bodyHasLink(?string $body): bool
+	{
+		if (empty($body))
+		{
+			return false;
+		}
+
+		$withoutComments = preg_replace('/<!--.*?(-->|$)|<!\[CDATA\[.*?(\]\]>|$)/s', '', $body) ?? $body;
+
+		// An anchor tag with an href attribute is a link, e.g. <a href="…">, <A HREF = '…'>, <a class="x" href=…>
+		return (bool) preg_match('/<a\s[^>]*?(?<![-\w])href\s*=/i', $withoutComments);
 	}
 
 	/**
