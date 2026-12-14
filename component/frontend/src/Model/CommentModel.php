@@ -14,6 +14,7 @@ use Akeeba\Component\Engage\Administrator\Model\CommentModel as AdminCommentMode
 use Akeeba\Component\Engage\Administrator\Table\CommentTable;
 use Akeeba\Component\Engage\Site\Helper\Meta;
 use Exception;
+use Joomla\CMS\Application\CMSApplication;
 use Joomla\CMS\Application\CMSWebApplicationInterface;
 use Joomla\CMS\Component\ComponentHelper;
 use Joomla\CMS\Factory;
@@ -26,6 +27,70 @@ use RuntimeException;
 
 class CommentModel extends AdminCommentModel
 {
+	/**
+	 * The context used when Joomla prepares the data injected into the comment forms.
+	 *
+	 * It must be identical to the one used by the parent class so that the content plugins keep working.
+	 *
+	 * @var   string
+	 * @since 3.6.0-fork
+	 */
+	const FORM_DATA_CONTEXT = 'com_engage.comment';
+
+	/**
+	 * The session key with the data of a new comment whose submission was rejected.
+	 *
+	 * It is deliberately NOT the same key as EDIT_COMMENT_DRAFT_KEY. Joomla fills in the latter whenever any comment
+	 * submission is rejected, without regard to whether it was a new comment or the edit of an existing one. Sharing
+	 * that one key makes the reply form and the comment editing form display each other's text.
+	 *
+	 * @var   string
+	 * @since 3.6.0-fork
+	 */
+	const NEW_COMMENT_DRAFT_KEY = 'com_engage.newcomment.draft';
+
+	/**
+	 * The session key Joomla uses to remember the data of a comment whose edit was rejected.
+	 *
+	 * @var   string
+	 * @since 3.6.0-fork
+	 * @see   \Akeeba\Component\Engage\Administrator\Model\CommentModel::loadFormData()
+	 */
+	const EDIT_COMMENT_DRAFT_KEY = 'com_engage.edit.comment.data';
+
+	/**
+	 * The comment the views have declared as being edited, or NULL when a new comment is being filed.
+	 *
+	 * @var   int|null
+	 * @since 3.6.0-fork
+	 * @see   self::declareEditingComment()
+	 */
+	private $editingCommentId = null;
+
+	/**
+	 * Is the form currently being built the new comment (reply) form?
+	 *
+	 * @var   bool
+	 * @since 3.6.0-fork
+	 */
+	private $formIsNewComment = true;
+
+	/**
+	 * The ID of the comment the form currently being built edits, or zero for the new comment form.
+	 *
+	 * @var   int
+	 * @since 3.6.0-fork
+	 */
+	private $formEditingCommentId = 0;
+
+	/**
+	 * The asset ID of the content item the new comment form is being built for.
+	 *
+	 * @var   int
+	 * @since 3.6.0-fork
+	 */
+	private $formAssetId = 0;
+
 	/**
 	 * Method for getting a form.
 	 *
@@ -44,8 +109,16 @@ class CommentModel extends AdminCommentModel
 		$isNew  = empty($id);
 		$source = $isNew ? 'comment_new' : 'comment';
 
+		/**
+		 * loadFormData() runs inside loadForm() where $data is no longer available, therefore I have to give it the
+		 * context it needs before calling loadForm().
+		 */
+		$this->formIsNewComment     = $isNew && is_null($this->editingCommentId);
+		$this->formEditingCommentId = $isNew ? (int) $this->editingCommentId : (int) $id;
+		$this->formAssetId          = (int) ($data['asset_id'] ?? 0);
+
 		$form = $this->loadForm(
-			'com_engage.comment',
+			$isNew ? 'com_engage.comment_new' : 'com_engage.comment',
 			$source,
 			[
 				'control'   => 'jform',
@@ -69,6 +142,122 @@ class CommentModel extends AdminCommentModel
 		}
 
 		return $form;
+	}
+
+	/**
+	 * Tells the model which comment is being edited, before the form is built.
+	 *
+	 * The comment editing view asks for the form without passing the comment ID, so the model has no other way of
+	 * knowing that it is not building the new comment form. Pass NULL when a new comment is being filed.
+	 *
+	 * @param   int|null  $commentId  The ID of the comment being edited, or NULL for the new comment form.
+	 *
+	 * @return  void
+	 * @since   3.6.0-fork
+	 */
+	public function declareEditingComment(?int $commentId): void
+	{
+		$this->editingCommentId = $commentId;
+	}
+
+	/**
+	 * Remembers the data submitted with a new comment so that the reply form can be filled in again when the
+	 * submission is rejected.
+	 *
+	 * @param   array  $jform  The submitted jform data.
+	 *
+	 * @return  void
+	 * @since   3.6.0-fork
+	 */
+	public function storeNewCommentDraft(array $jform): void
+	{
+		/** @var CMSApplication $app */
+		$app = Factory::getApplication();
+
+		$app->setUserState(self::NEW_COMMENT_DRAFT_KEY, [
+			'asset_id' => (int) ($jform['asset_id'] ?? 0),
+			'jform'    => $jform,
+		]);
+	}
+
+	/**
+	 * Discards the remembered data of a new comment, e.g. as soon as it has been saved.
+	 *
+	 * @return  void
+	 * @since   3.6.0-fork
+	 */
+	public function clearNewCommentDraft(): void
+	{
+		/** @var CMSApplication $app */
+		$app = Factory::getApplication();
+
+		$app->setUserState(self::NEW_COMMENT_DRAFT_KEY, null);
+	}
+
+	/**
+	 * Method to get the data that should be injected in the form.
+	 *
+	 * Overridden to give the new comment form its own session draft. The parent method reads Joomla's single
+	 * com_engage.edit.comment.data key which is filled in whenever ANY comment submission is rejected, be it a new
+	 * comment or the edit of an existing one. Without this override the reply form and the comment editing form end up
+	 * displaying each other's text. Moreover, since that key is not scoped to a record, editing comment A could show
+	 * me the draft of comment B; I therefore only trust it when it holds the very comment I am asked to edit.
+	 *
+	 * @return  array
+	 * @throws  Exception
+	 * @since   3.6.0-fork
+	 */
+	protected function loadFormData()
+	{
+		/** @var CMSApplication $app */
+		$app       = Factory::getApplication();
+		$draftData = [];
+
+		if ($this->formIsNewComment)
+		{
+			$draft = $app->getUserState(self::NEW_COMMENT_DRAFT_KEY, []);
+			$draft = is_array($draft) ? $draft : [];
+
+			$draftAssetId = (int) ($draft['asset_id'] ?? 0);
+
+			// A draft left over from another article's reply form is of no use to us.
+			if ($draftAssetId > 0 && $draftAssetId === $this->formAssetId && is_array($draft['jform'] ?? null))
+			{
+				$draftData = $draft['jform'];
+			}
+		}
+		else
+		{
+			$draft = $app->getUserState(self::EDIT_COMMENT_DRAFT_KEY, []);
+			$draft = is_array($draft) ? $draft : [];
+
+			if ((int) ($draft['id'] ?? 0) === $this->formEditingCommentId)
+			{
+				$draftData = $draft;
+			}
+		}
+
+		if (!empty($draftData))
+		{
+			$this->preprocessData(self::FORM_DATA_CONTEXT, $draftData);
+
+			return $draftData;
+		}
+
+		$table = $this->getItemTable();
+
+		if (empty($table))
+		{
+			return [];
+		}
+
+		$table->created_by = $table->created_by ?? (UserFetcher::getUser() ?? new User())->id;
+
+		$data = method_exists($table, 'getProperties') ? $table->getProperties() : (array) $table;
+
+		$this->preprocessData(self::FORM_DATA_CONTEXT, $data);
+
+		return $data;
 	}
 
 	/**

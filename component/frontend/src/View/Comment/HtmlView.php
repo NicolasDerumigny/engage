@@ -11,6 +11,7 @@ defined('_JEXEC') or die;
 
 use Akeeba\Component\Engage\Administrator\Table\CommentTable;
 use Akeeba\Component\Engage\Site\Mixin\ModuleRenderAware;
+use Akeeba\Component\Engage\Site\Model\CommentModel;
 use Joomla\CMS\Form\Form;
 use Joomla\CMS\MVC\View\HtmlView as BaseHtmlView;
 
@@ -63,8 +64,18 @@ class HtmlView extends BaseHtmlView
 			JPATH_SITE . '/components/com_engage/helpers'
 		]);
 
-		$this->form = $this->getForm();
 		$this->item = $this->get('Item');
+
+		/** @var CommentModel $model */
+		$model = $this->getModel();
+
+		/*
+		 * I do not pass the comment ID to getForm(), so the model would otherwise mistake this form for the new
+		 * comment form and inject the wrong session data into it. See CommentModel::loadFormData().
+		 */
+		$model->declareEditingComment((int) ($this->item->id ?? 0));
+
+		$this->form = $this->getForm();
 
 		parent::display($tpl);
 	}

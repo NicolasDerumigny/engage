@@ -19,6 +19,9 @@ Akeeba Engage 3.6.0-fork
 + Minor back-end CSS fix
 + Add option to forbid links in guest comments. Such comments are refused with an error message instead of being stored.
 + Tell guests that links are forbidden in the comment form when the corresponding option is enabled
+! The reply form and the comment editing form no longer share the "restore my data after a rejected submission" session draft, so neither can show the other's text
+! A draft left over from another comment is no longer injected into the form of the comment being edited
+! The new comment form and the comment editing form are now two distinct Joomla forms (`com_engage.comment_new` / `com_engage.comment`)
 
 Akeeba Engage 3.5.0
 ================================================================================

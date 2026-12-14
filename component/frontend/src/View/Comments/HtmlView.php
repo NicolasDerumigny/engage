@@ -314,7 +314,15 @@ class HtmlView extends BaseHtmlView
 			Form::addFormPath($basePath . '/forms');
 
 			/** @var CommentModel $formModel */
-			$formModel  = $this->getModel('comment');
+			$formModel = $this->getModel('comment');
+
+			/*
+			 * This is the new comment form, not the comment editing form. I have to say so explicitly because both
+			 * forms are built by the same model, and the model must not reuse a comment editing draft for it. See
+			 * CommentModel::loadFormData().
+			 */
+			$formModel->declareEditingComment(null);
+
 			$this->form = $formModel->getForm([
 				'id'       => null,
 				'asset_id' => $this->assetId,

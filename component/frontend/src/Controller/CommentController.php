@@ -80,6 +80,31 @@ class CommentController extends AdminCommentController
 		return $table->created_by == $user->id;
 	}
 
+	/**
+	 * Remembers the data of a brand new comment so that the reply form can be filled in again if its submission is
+	 * rejected.
+	 *
+	 * Edited comments keep their data in Joomla's own com_engage.edit.comment.data session key. Keeping the two apart
+	 * is what stops the text of a comment being edited from showing up in the reply form and vice versa, see
+	 * CommentModel::loadFormData().
+	 *
+	 * @return  void
+	 * @since   3.6.0-fork
+	 */
+	protected function onBeforeSave()
+	{
+		// A zero record ID means a brand new comment, see FormController::save().
+		if ($this->input->getInt('id') > 0)
+		{
+			return;
+		}
+
+		/** @var CommentModel $model */
+		$model = $this->getModel();
+
+		$model->storeNewCommentDraft($this->input->post->get('jform', [], 'array'));
+	}
+
 	protected function onAfterApply()
 	{
 		$this->applyReturnUrl();
@@ -119,6 +144,12 @@ class CommentController extends AdminCommentController
 		// If the user was unsubscribed from comments we need to resubscribe them
 		$user = UserFetcher::getUser();
 		$model->resubscribeUser((int) ($validData['asset_id'] ?? 0), $user, $validData['email'] ?? null);
+
+		// A brand new comment has been saved, so the data I remembered for the reply form is no longer needed.
+		if ($model instanceof CommentModel && $this->input->getInt('id') <= 0)
+		{
+			$model->clearNewCommentDraft();
+		}
 
 		$this->setMessage(Text::_('COM_ENGAGE_COMMENTS_MSG_SUCCESS'), 'success');
 
