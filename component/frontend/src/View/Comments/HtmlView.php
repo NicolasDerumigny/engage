@@ -302,6 +302,15 @@ class HtmlView extends BaseHtmlView
 		Text::script('COM_ENGAGE_COMMENTS_MARKPOSSIBLESPAM_PROMPT');
 		Text::script('COM_ENGAGE_COMMENTS_MARKSPAM_PROMPT');
 
+		// Strings used by the in-place (iframe) comment editor in media/js/comments.js
+		Text::script('COM_ENGAGE_COMMENTS_EDIT_HEADER');
+		Text::script('COM_ENGAGE_COMMENTS_EDIT_CLOSE');
+		Text::script('COM_ENGAGE_COMMENTS_EDIT_ERROR');
+		Text::script('COM_ENGAGE_COMMENTS_EDIT_OPEN_PAGE');
+		Text::script('COM_ENGAGE_COMMENTS_EDIT_UNSAVED_CONFIRM');
+		Text::script('COM_ENGAGE_COMMENTS_FORM_EDIT_BTN_SUBMIT');
+		Text::script('COM_ENGAGE_COMMENTS_FORM_EDIT_BTN_CANCEL');
+
 		// Comment form
 		if (!$this->areCommentsClosed && $this->perms['create'])
 		{
@@ -317,7 +326,7 @@ class HtmlView extends BaseHtmlView
 			$formModel = $this->getModel('comment');
 
 			/*
-			 * This is the new comment form, not the comment editing form. I have to say so explicitly because both
+			 * This is the new comment form, not the comment editing form. It has to be said explicitly because both
 			 * forms are built by the same model, and the model must not reuse a comment editing draft for it. See
 			 * CommentModel::loadFormData().
 			 */

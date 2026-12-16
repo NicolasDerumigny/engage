@@ -29,6 +29,14 @@ class CommentController extends AdminCommentController
 	use ControllerReturnURLTrait;
 	use ControllerReusableModelsTrait;
 
+	/**
+	 * Did the database controller actually save the record during the task being executed?
+	 *
+	 * @var    boolean
+	 * @since  3.6.0-fork
+	 */
+	private $recordSaved = false;
+
 	public function batch($model)
 	{
 		throw new RuntimeException(Text::_('JERROR_ALERTNOAUTHOR'), 403);
@@ -58,8 +66,8 @@ class CommentController extends AdminCommentController
 		}
 
 		/**
-		 * If I am here the user does not have the core.edit permissions. I will check if the user has core.edit.own and
-		 * the referenced comment belongs to the user.
+		 * Reaching this point means the user does not have the core.edit permission: check for core.edit.own and
+		 * whether the referenced comment belongs to the user.
 		 */
 		$user = UserFetcher::getUser();
 
@@ -121,7 +129,16 @@ class CommentController extends AdminCommentController
 
 	protected function onAfterSave()
 	{
-		$this->applyReturnUrl();
+		/**
+		 * When an existing comment is being edited and the save was rejected there must be NO return to the article:
+		 * that would throw away the error message along with the text the user had just typed, and the in-place editor
+		 * in the comments relies on staying on the edit form. Brand new comments keep the old behaviour of returning
+		 * to the article, whether the comment was saved or rejected.
+		 */
+		if ($this->recordSaved || $this->input->getInt('id') <= 0)
+		{
+			$this->applyReturnUrl();
+		}
 
 		global $akengage_newcomment_id;
 
@@ -145,7 +162,10 @@ class CommentController extends AdminCommentController
 		$user = UserFetcher::getUser();
 		$model->resubscribeUser((int) ($validData['asset_id'] ?? 0), $user, $validData['email'] ?? null);
 
-		// A brand new comment has been saved, so the data I remembered for the reply form is no longer needed.
+		// Reaching this point means the record really was written to the database.
+		$this->recordSaved = true;
+
+		// A brand new comment has been saved, so the data remembered for the reply form is no longer needed.
 		if ($model instanceof CommentModel && $this->input->getInt('id') <= 0)
 		{
 			$model->clearNewCommentDraft();
